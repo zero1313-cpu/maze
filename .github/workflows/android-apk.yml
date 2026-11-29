@@ -81,7 +81,7 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/keystores"
           mkdir -p build android
 
-          GODOT="$RUNNER_TEMP/godot/Godot_${GODOT_VERSION}_linux.x86_64"
+          GODOT="$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}_linux.x86_64"
           "$GODOT" --headless --path . --editor --quit
 
           SETTINGS="$HOME/.config/godot/editor_settings-4.7.tres"
@@ -102,17 +102,17 @@ jobs:
 
       - name: Import Project Resources
         run: |
-          GODOT="$RUNNER_TEMP/godot/Godot_${GODOT_VERSION}_linux.x86_64"
+          GODOT="$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}_linux.x86_64"
           "$GODOT" --headless --path . --editor --quit
 
       - name: Run Project QA Tests
         run: |
-          GODOT="$RUNNER_TEMP/godot/Godot_${GODOT_VERSION}_linux.x86_64"
+          GODOT="$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}_linux.x86_64"
           "$GODOT" --headless --path . res://tests/test_scene.tscn
 
       - name: Export Debug APK
         run: |
-          GODOT="$RUNNER_TEMP/godot/Godot_${GODOT_VERSION}_linux.x86_64"
+          GODOT="$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}_linux.x86_64"
           "$GODOT" --headless --path . --export-debug "Android" "$DEBUG_APK"
           test -s "$DEBUG_APK"
           ls -lh "$DEBUG_APK"
@@ -124,7 +124,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ env.RELEASE_KEY_ALIAS }}
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ env.RELEASE_KEYSTORE_PASSWORD }}
         run: |
-          GODOT="$RUNNER_TEMP/godot/Godot_${GODOT_VERSION}_linux.x86_64"
+          GODOT="$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}_linux.x86_64"
           printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > android/release.keystore
           "$GODOT" --headless --path . --export-release "Android Release" "$RELEASE_APK"
           test -s "$RELEASE_APK"
