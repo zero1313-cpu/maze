@@ -91,6 +91,7 @@ jobs:
             sed -i "s|^export/android/java_sdk_path = .*|export/android/java_sdk_path = \"$JAVA_HOME\"|" "$SETTINGS"
           fi
 
+          if ! keytool -list -keystore "$HOME/.local/share/godot/keystores/debug.keystore" -storepass android -alias androiddebugkey >/dev/null 2>&1; then
           keytool -genkeypair -keyalg RSA -keysize 2048 -v \
             -keystore "$HOME/.local/share/godot/keystores/debug.keystore" \
             -storepass android \
@@ -99,6 +100,7 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US" \
             -validity 10000 \
             -noprompt
+          fi
 
       - name: Import Project Resources
         run: |
