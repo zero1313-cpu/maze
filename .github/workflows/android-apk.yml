@@ -91,7 +91,7 @@ jobs:
             sed -i "s|^export/android/java_sdk_path = .*|export/android/java_sdk_path = \"$JAVA_HOME\"|" "$SETTINGS"
           fi
 
-          keytool -genkeypair -v \
+          keytool -genkeypair -keyalg RSA -keysize 2048 -v \
             -keystore "$HOME/.local/share/godot/keystores/debug.keystore" \
             -storepass android \
             -keypass android \
