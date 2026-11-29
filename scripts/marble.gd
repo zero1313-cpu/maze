@@ -55,8 +55,8 @@ func _ready() -> void:
 func _steel_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.76, 0.81, 0.86)
-	mat.metallic = 1.0
-	mat.roughness = 0.24
+	mat.metallic = 0.92
+	mat.roughness = 0.22
 	mat.roughness_texture = load("res://assets/textures/steel_roughness.png")
 	mat.clearcoat_enabled = true
 	mat.clearcoat_roughness = 0.08
