@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LevelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Extreme · Dual"
+description = "A brutal test of patience and precision."
+difficulty = 5
+single_map = PackedStringArray("#############", "#S#O......#O#", "#.###.###.#.#", "#.#...#O#...#", "#.#.###.###.#", "#.M.M.T.#...#", "#.###...#.###", "#.#...#.#...#", "#.#.###.....#", "#...#O......#", "#############")
+dual_map_a = PackedStringArray("#########", "#S#.....#", "#.#.#.#.#", "#.M.....#", "###.#..##", "#...T...#", "#.#.###.#", "#.#.....#", "#.###.###", "#......O#", "#########")
+dual_map_b = PackedStringArray("#########", "#S..#...#", "###M..#.#", "#O#.#...#", "#.#.#.#.#", "#.#.T.#.#", "#.#.#.#.#", "#.....#.#", "#..####.#", "#.......#", "#########")
+three_star_time = 195.75
+two_star_time = 270.0
+par_time = 364.5

@@ -1,0 +1,134 @@
+class_name Marble
+extends RigidBody3D
+## A real rigid steel sphere: gravity, friction, angular velocity and impacts
+## are all handled by Godot Physics. Tilt is converted to a central force.
+
+const RADIUS := 0.32
+const BASE_ACCEL := 12.5
+const MAX_SPEED := 9.0
+const LAYER_MARBLE := 4
+
+signal impact(speed: float)
+
+var board_id: int = 0
+var secured: bool = false
+var _spawn := Vector3.ZERO
+var _falling := false
+
+func _ready() -> void:
+	mass = 1.15
+	gravity_scale = 1.0
+	linear_damp = 0.28
+	angular_damp = 0.22
+	can_sleep = false
+	contact_monitor = true
+	max_contacts_reported = 4
+	collision_layer = LAYER_MARBLE
+	collision_mask = 1 | 2
+
+	var shape := SphereShape3D.new()
+	shape.radius = RADIUS
+	var cs := CollisionShape3D.new()
+	cs.name = "SphereCollision"
+	cs.shape = shape
+	add_child(cs)
+
+	if Visual.enabled():
+		var sphere := SphereMesh.new()
+		sphere.radius = RADIUS
+		sphere.rings = 24
+		sphere.radial_segments = 32
+		var mesh := MeshInstance3D.new()
+		mesh.name = "SteelSphere"
+		mesh.mesh = sphere
+		mesh.material_override = _steel_material()
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(mesh)
+
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.45
+	pm.bounce = 0.18
+	physics_material_override = pm
+
+	body_entered.connect(_on_body_entered)
+
+func _steel_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.76, 0.81, 0.86)
+	mat.metallic = 1.0
+	mat.roughness = 0.24
+	mat.roughness_texture = load("res://assets/textures/steel_roughness.png")
+	mat.clearcoat_enabled = true
+	mat.clearcoat_roughness = 0.08
+	return mat
+
+func setup(id: int, spawn_position: Vector3) -> void:
+	board_id = id
+	_spawn = spawn_position
+	global_position = spawn_position
+
+func _physics_process(_delta: float) -> void:
+	if secured or _falling:
+		return
+	var tilt := GyroController.get_tilt()
+	var force := Vector3(tilt.x, 0.0, tilt.y) * BASE_ACCEL * GyroController.sensitivity_value()
+	apply_central_force(force * mass)
+
+	var planar := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	if planar.length() > MAX_SPEED:
+		planar = planar.normalized() * MAX_SPEED
+		linear_velocity = Vector3(planar.x, linear_velocity.y, planar.z)
+
+func _on_body_entered(_body: Node) -> void:
+	if secured or _falling:
+		return
+	var speed := linear_velocity.length()
+	if speed > 1.35:
+		impact.emit(speed)
+
+func horizontal_speed() -> float:
+	return Vector2(linear_velocity.x, linear_velocity.z).length()
+
+func secure_at(hole_position: Vector3) -> void:
+	if secured:
+		return
+	secured = true
+	_falling = false
+	freeze = true
+	collision_layer = 0
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	AudioManager.stop_rolling()
+	var target := Vector3(hole_position.x, -0.42, hole_position.z)
+	var tween := create_tween()
+	tween.tween_property(self, "global_position", target, 0.24).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(self, "scale", Vector3(0.72, 0.72, 0.72), 0.24)
+
+func fall_and_respawn() -> void:
+	if _falling or secured:
+		return
+	_falling = true
+	freeze = true
+	collision_layer = 0
+	var down := Vector3(global_position.x, -1.5, global_position.z)
+	var tween := create_tween()
+	tween.tween_property(self, "global_position", down, 0.34).set_ease(Tween.EASE_IN)
+	tween.tween_callback(_respawn)
+
+func _respawn() -> void:
+	global_position = _spawn
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	rotation = Quaternion.IDENTITY.get_euler()
+	scale = Vector3.ONE
+	collision_layer = LAYER_MARBLE
+	_falling = false
+	freeze = false
+
+func reset_marble() -> void:
+	_falling = false
+	secured = false
+	freeze = false
+	collision_layer = LAYER_MARBLE
+	scale = Vector3.ONE
+	_respawn()

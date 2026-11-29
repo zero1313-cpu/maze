@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LevelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Medium · Dual"
+description = "Narrow passages and a sliding wooden block."
+difficulty = 2
+single_map = PackedStringArray("#############", "#S#M..#....O#", "#.#.#.#.#####", "#...#.#.....#", "##.##.###.#.#", "#...#.T...#.#", "#.#.###.#.#.#", "#.#.#...#...#", "#...#..##.#.#", "#O#.......#O#", "#############")
+dual_map_a = PackedStringArray("#########", "#S..#...#", "###.#.#.#", "#...#.#O#", "#.###.###", "#.#OT...#", "#.#####.#", "#.#...#.#", "#.#.#...#", "#...#...#", "#########")
+dual_map_b = PackedStringArray("#########", "#S..#...#", "###.#.#.#", "#O#...#.#", "#.###.#.#", "#...T.#.#", "#.#..##.#", "#.......#", "#.#.#.#.#", "#...#...#", "#########")
+three_star_time = 121.50000000000001
+two_star_time = 175.5
+par_time = 243.00000000000003

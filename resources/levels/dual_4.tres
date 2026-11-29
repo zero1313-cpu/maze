@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LevelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Expert · Dual"
+description = "Tight corners, two moving blocks and many holes."
+difficulty = 4
+single_map = PackedStringArray("#############", "#S#O........#", "#.###.##.##.#", "#...#.#O....#", "###.#.###.#.#", "#..M#.T.#...#", "#.#.###...###", "#...M...#.#O#", "###.#.#.#.#.#", "#O....#.....#", "#############")
+dual_map_a = PackedStringArray("#########", "#S....#O#", "#####.#.#", "#O..#M..#", "###.###.#", "#...T.#.#", "#.#.#...#", "#.#...#.#", "#.##.##.#", "#.......#", "#########")
+dual_map_b = PackedStringArray("#########", "#S#.....#", "#...###.#", "#.#M..#O#", "#.#.#.###", "#...T...#", "###.###.#", "#.......#", "#.###.#.#", "#.......#", "#########")
+three_star_time = 168.75
+two_star_time = 236.25000000000003
+par_time = 324.0

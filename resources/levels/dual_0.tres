@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LevelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Beginner · Dual"
+description = "Wide corridors. Learn how tilt affects the marble."
+difficulty = 0
+single_map = PackedStringArray("#############", "#S#.........#", "#.#####.###.#", "#.......#O#.#", "###.#####.#.#", "#...#.T.....#", "#.###.#######", "#.....#.....#", "#.#####.###.#", "#.......#...#", "#############")
+dual_map_a = PackedStringArray("#########", "#S#.....#", "#.#####.#", "#.......#", "#######.#", "#...T.#.#", "#.#.###.#", "#.#.#...#", "#.#.#.###", "#.#....O#", "#########")
+dual_map_b = PackedStringArray("#########", "#S..#...#", "###.###.#", "#.#.....#", "#.#####.#", "#...T.#.#", "#.#.###.#", "#.#.#...#", "#.#.#.###", "#O#.....#", "#########")
+three_star_time = 74.25
+two_star_time = 114.75000000000001
+par_time = 162.0

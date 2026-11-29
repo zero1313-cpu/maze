@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LevelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/level_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Hard · Dual"
+description = "Long detours and several false routes."
+difficulty = 3
+single_map = PackedStringArray("#############", "#S#...#.....#", "#...#.#.###.#", "#.#......O#.#", "#.###M#####.#", "#...#.T...#.#", "###.#.#.#.#.#", "#O#.#...#.#.#", "#.#.#.###.#.#", "#.....#O....#", "#############")
+dual_map_a = PackedStringArray("#########", "#S....#O#", "##.##.#.#", "#...#.#.#", "#.#.#.#.#", "#.#.T.#.#", "#...###.#", "#...#...#", "#..##.#.#", "#.......#", "#########")
+dual_map_b = PackedStringArray("#########", "#S#O....#", "#.###.#.#", "#...#.#.#", "###...#.#", "#O#.T.#.#", "#.#.#.#.#", "#...#.#.#", "#.#.#.#.#", "#.....#O#", "#########")
+three_star_time = 141.75
+two_star_time = 202.5
+par_time = 283.5
