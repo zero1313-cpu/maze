@@ -58,7 +58,11 @@ func _ready() -> void:
 	b_exit.pressed.connect(func() -> void: AudioManager.ui_click(); GameManager.quit_game())
 	row.add_child(b_exit)
 
-	var footer := UITheme.label("v1.0 · GODOT 4.3 · ANDROID", 13, Color(0.42, 0.38, 0.32))
+	var scale_factor := UITheme.responsive_scale(get_viewport_rect().size)
+	vbox.pivot_offset = vbox.get_combined_minimum_size() * 0.5
+	vbox.scale = Vector2(scale_factor, scale_factor)
+
+	var footer := UITheme.label("v1.0 · GODOT 4.7 · ANDROID", 13, Color(0.42, 0.38, 0.32))
 	footer.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	footer.offset_bottom = -12
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

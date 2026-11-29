@@ -93,3 +93,43 @@ func stop_rolling() -> void:
 
 func ui_click() -> void:
 	play_sfx("click", -4.0)
+
+## Stops every player and drops stream references. Audio playback objects are
+## released by the AudioServer on the next audio frame, so callers that quit
+## should wait one or two frames afterwards.
+func shutdown() -> void:
+	stop_music()
+	stop_rolling()
+	if _music != null and is_instance_valid(_music):
+		_music.stream = null
+	if _roll != null and is_instance_valid(_roll):
+		_roll.stream = null
+	for player in _pool:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
+	_streams.clear()
+
+## Full teardown used immediately before quitting. Freeing the player nodes
+## releases their AudioStreamPlayback objects synchronously, so no WAV resource
+## is left referenced when the engine shuts the AudioServer down.
+func finalize_audio() -> void:
+	shutdown()
+	for player in _pool:
+		if is_instance_valid(player):
+			player.free()
+	_pool.clear()
+	if _roll != null and is_instance_valid(_roll):
+		_roll.free()
+	if _music != null and is_instance_valid(_music):
+		_music.free()
+	_roll = null
+	_music = null
+
+## Release audio streams/playbacks before the engine tears autoloads down.
+## A playing AudioStreamPlayer otherwise leaves an AudioStreamPlayback instance
+## alive at exit and keeps its WAV resource referenced.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_EXIT_TREE and what != NOTIFICATION_PREDELETE:
+		return
+	shutdown()

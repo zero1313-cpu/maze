@@ -46,6 +46,83 @@ func _run_tests() -> void:
 	_log(LevelManager.level_count("single") == 6, "six single levels loaded")
 	_log(LevelManager.level_count("dual") == 6, "six dual levels loaded")
 
+	# ---------- CONFIGURATION / ANDROID SENSOR PATH ----------
+	var orientation := String(ProjectSettings.get_setting("display/window/handheld/orientation", ""))
+	_log(orientation == "landscape", "Android manifest orientation is landscape")
+	_log(String(ProjectSettings.get_setting("display/window/stretch/mode", "")) == "canvas_items",
+		"UI stretch mode handles different phone aspect ratios")
+	_log(is_equal_approx(UITheme.responsive_scale(Vector2(1280, 720)), 1.0),
+		"720p landscape UI stays at native scale")
+	_log(is_equal_approx(UITheme.responsive_scale(Vector2(800, 480)), 0.68),
+		"short landscape UI scales down to fit")
+
+	var export_cfg := ConfigFile.new()
+	var cfg_loaded := export_cfg.load("res://export_presets.cfg") == OK
+	_log(cfg_loaded and export_cfg.has_section("preset.1")
+		and String(export_cfg.get_value("preset.1", "name", "")) == "Android Release"
+		and bool(export_cfg.get_value("preset.1.options", "package/signed", false)),
+		"signed Android release preset is configured")
+
+	var saved_settings: Dictionary = (SaveManager.data.get("settings", {}) as Dictionary).duplicate()
+	var saved_calibration := SaveManager.get_calibration()
+	SaveManager.set_setting("control_mode", "auto")
+	SaveManager.set_setting("sensitivity_preset", "medium")
+	SaveManager.set_setting("dead_zone", 0.0)
+	SaveManager.set_setting("smoothing", 0.02)
+	SaveManager.set_setting("invert_x", false)
+	SaveManager.set_setting("invert_z", false)
+	GyroController.reset_orientation()
+	GyroController._sensor_seen = false
+	Input.set_gravity(Vector3.ZERO)
+	Input.set_accelerometer(Vector3(GyroController.G, 0, 0))
+	Input.set_gyroscope(Vector3.ZERO)
+	await _wait(8)
+	_log(GyroController.has_motion_sensor(), "raw accelerometer fallback is detected")
+	_log(GyroController.get_tilt().x > 0.5, "accelerometer drives board tilt")
+
+	Input.set_gravity(Vector3(GyroController.G, 0, 0))
+	Input.set_accelerometer(Vector3.ZERO)
+	await _wait(8)
+	_log(GyroController.get_tilt().x > 0.5, "sensor-fused gravity drives board tilt")
+
+	Input.set_gravity(Vector3(GyroController.G * 0.2, 0, -GyroController.G))
+	await _wait(8)
+	var tilt_before_gyro := GyroController.get_tilt().x
+	Input.set_gyroscope(Vector3(0, 2.0, 0))
+	await _wait(6)
+	_log(GyroController.get_tilt().x > tilt_before_gyro + 0.01,
+		"gyroscope rate adds predictive tilt lead")
+	Input.set_gyroscope(Vector3.ZERO)
+
+	GyroController.reset_orientation()
+	SaveManager.set_setting("dead_zone", 0.08)
+	Input.set_gravity(Vector3(GyroController.G * 0.03, 0, -GyroController.G))
+	await _wait(8)
+	_log(is_zero_approx(GyroController.get_tilt().x),
+		"dead zone rejects sub-threshold sensor noise (tilt %.3f)" % GyroController.get_tilt().x)
+
+	Input.set_gravity(Vector3(GyroController.G * 0.5, 0, -GyroController.G))
+	await _wait(8)
+	GyroController.calibrate()
+	await _wait(2)
+	_log(absf(GyroController.get_tilt().x) < 0.05,
+		"calibration stores the current phone pose as neutral")
+
+	GyroController.reset_orientation()
+	Input.set_gravity(Vector3(GyroController.G * 0.5, 0, -GyroController.G))
+	await _wait(8)
+	SaveManager.set_setting("invert_x", true)
+	await _wait(2)
+	_log(GyroController.get_tilt().x < -0.1, "invert X flips the sensor axis")
+	SaveManager.set_setting("invert_x", false)
+
+	Input.set_gravity(Vector3(0, 0, -GyroController.G))
+	Input.set_accelerometer(Vector3.ZERO)
+	Input.set_gyroscope(Vector3.ZERO)
+	GyroController._sensor_seen = false
+	GyroController.neutral = saved_calibration
+	SaveManager.data["settings"] = saved_settings
+
 	# ---------- SINGLE MAZE ----------
 	GameManager.mode = "single"
 	GameManager.level_index = 0
@@ -57,6 +134,21 @@ func _run_tests() -> void:
 	_log(marble != null, "single maze spawns one marble")
 	if marble != null:
 		var start_x := marble.global_position.x
+		var marble_spawn := marble.global_position
+		# Roll down the open corridor first: the cell to the right of the spawn
+		# is a wall, so measuring spin there would only measure wall contact.
+		_set_tilt(0.0, 1.0)
+		await _wait(40)
+		_log(marble.linear_velocity.length() > 0.3 and marble.angular_velocity.length() > 0.5,
+			"marble rolls with real angular velocity (lin %.2f, ang %.2f)" % [marble.linear_velocity.length(), marble.angular_velocity.length()])
+		_log(absf(marble.global_position.x) <= 13.6 and absf(marble.global_position.z) <= 11.6,
+			"marble stays inside the single board boundary (%.2f, %.2f)" % [marble.global_position.x, marble.global_position.z])
+		# Restore the original start pose so the legacy gameplay checks are
+		# unchanged by the extra rolling measurement.
+		marble.global_position = marble_spawn
+		marble.linear_velocity = Vector3.ZERO
+		marble.angular_velocity = Vector3.ZERO
+		await _wait(4)
 		_set_tilt(1.0, 0.0)
 		await _wait(50)
 		_log(marble.global_position.x > start_x + 0.15,
@@ -72,10 +164,9 @@ func _run_tests() -> void:
 		var hazard: Area3D = _find(single, "HazardArea") as Area3D
 		_log(hazard != null, "single maze has physical penalty holes")
 		if hazard != null:
-			var spawn_pos := marble.global_position
 			marble.global_position = hazard.global_position + Vector3(0, 0.05, 0)
 			await _wait(50)
-			_log(not marble.secured and marble.global_position.distance_to(spawn_pos) < 1.2,
+			_log(not marble.secured and marble.global_position.distance_to(marble_spawn) < 1.2,
 				"penalty hole respawns the marble at its start")
 			_log(GameManager.state == GameManager.State.PLAYING,
 				"penalty hole does not end the level")
@@ -194,4 +285,8 @@ func _run_tests() -> void:
 	print("\n==== %d / %d checks passed ====" % [_passed_count, _passed_count + failures.size()])
 	for failure in failures:
 		print("  - ", failure)
+	AudioManager.finalize_audio()
+	# Give the audio server several mixes to release stopped playback objects.
+	for i in range(12):
+		await get_tree().process_frame
 	get_tree().quit(1 if not failures.is_empty() else 0)

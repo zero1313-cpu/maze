@@ -1,6 +1,6 @@
 # MARBLE MAZE 3D
 
-A complete, playable 3D Android labyrinth game built with **Godot 4.3 / GDScript**.
+A complete, playable 3D Android labyrinth game built with **Godot 4.7.2 / GDScript**.
 Tilt a real phone to roll a steel marble through a wooden labyrinth. The signature
 **Dual Maze** mode runs two independent boards at once, both driven by the same
 device tilt, separated by a solid physical partition.
@@ -13,13 +13,14 @@ device tilt, separated by a solid physical partition.
 ## 1. Quick start
 
 ### Play in the Godot editor
-1. Install **Godot 4.3-stable** (standard, non-mono).
+1. Install **Godot 4.7.2-stable** (standard, non-mono).
 2. Open this folder as a project (`project.godot`).
 3. Press **F5**. On desktop, arrow keys / WASD act as the sensor fallback.
 
 ### Build the Android APK locally
-1. Install Godot export templates for 4.3-stable via **Editor → Manage Export Templates**.
-2. Configure **Editor → Export → Android** with your Android SDK path and Java JDK 17.
+1. Install Godot export templates for 4.7.2-stable via **Editor → Manage Export Templates**.
+2. Configure **Editor → Export → Android** with your Android SDK path and Java JDK 17
+   (SDK platform 36 + build tools 36 are set in `export_presets.cfg`).
 3. Ensure `~/.local/share/godot/keystores/debug.keystore` exists (Godot can create one,
    or use `keytool`, see the CI workflow for an example).
 4. Run:
@@ -35,10 +36,36 @@ godot --headless --path . --export-debug "Android" build/marble_maze_3d.apk
 adb install -r build/marble_maze_3d.apk
 ```
 
+### Signed release APK
+`export_presets.cfg` contains a second preset, **Android Release**, which excludes
+`tools/`, `tests/` and `.github/` from the exported pack. Godot 4.7 reads release
+keystore credentials from environment variables, so no secret is stored in the repo:
+
+```bash
+keytool -genkeypair -v -keystore android/release.keystore \
+  -storepass "$RELEASE_KEYSTORE_PASSWORD" -keypass "$RELEASE_KEYSTORE_PASSWORD" \
+  -alias "$RELEASE_KEY_ALIAS" -dname "CN=Marble Maze 3D,O=MarbleMaze3D,C=US" \
+  -validity 10000
+
+GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$PWD/android/release.keystore" \
+GODOT_ANDROID_KEYSTORE_RELEASE_USER="$RELEASE_KEY_ALIAS" \
+GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$RELEASE_KEYSTORE_PASSWORD" \
+godot --headless --path . --export-release "Android Release" build/marble_maze_3d-release.apk
+
+apksigner verify --print-certs build/marble_maze_3d-release.apk
+```
+
+`android/*.keystore` is git-ignored. In CI, add repository secrets
+`RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD` and `RELEASE_KEY_ALIAS`;
+the workflow then exports and verifies a signed release APK automatically. Use the
+same value for store and key passwords (Godot passes one password to `apksigner`).
+
 ### Automatic APK build
 The included workflow `.github/workflows/android-apk.yml` sets up Java 17, the Android
-SDK, Godot 4.3-stable, export templates and a debug keystore, exports the APK and
-uploads it as a GitHub Actions artifact. Push to `main`/`master` or trigger it manually.
+SDK 36, Godot 4.7.2-stable, export templates and a debug keystore, runs the headless QA
+suite, exports the debug APK and uploads it as a GitHub Actions artifact. Push to
+`main`/`master` or trigger it manually. If the release secrets are present it also
+uploads the signed release APK.
 
 ---
 
@@ -107,10 +134,14 @@ Physics notes:
 * Floor, walls and the partition are `StaticBody3D` / `AnimatableBody3D` colliders.
 * Holes are real gaps in the floor geometry with `Area3D` fall detectors.
 * The marble is a `RigidBody3D` sphere with mass, friction, bounce, angular damping
-  and a `SphereShape3D`; tilt is applied as `apply_central_force()` so it rolls,
-  not slides. Speed is capped to avoid tunnelling.
-* The sensor controller low-pass filters Android's sensor-fused gravity vector and
-  adds a small gyroscopic-rate lead.
+  and a `SphereShape3D`; tilt is applied as `apply_central_force()` and a rolling
+  constraint keeps spin consistent with velocity (`ω = (vz/R, 0, -vx/R)`). Collisions
+  still determine translation and rotation; speed is capped to avoid tunnelling.
+* The sensor controller low-pass filters Android's sensor-fused gravity vector, uses
+  raw accelerometer data when `TYPE_GRAVITY` is unavailable, adds a small
+  gyroscopic-rate lead, and supports calibration, dead zone and inverted axes.
+* UI anchors are relative and `UITheme.responsive_scale()` shrinks menu/result panels
+  on short landscape screens (e.g. 800×480) while leaving 720p+ screens untouched.
 
 All art/audio is generated deterministically by `tools/generate_assets.py` and
 `tools/generate_levels.py`, so the project has no external asset dependencies.
@@ -119,9 +150,10 @@ All art/audio is generated deterministically by `tools/generate_assets.py` and
 
 ## 5. Testing
 
-### Automated headless QA (31 checks)
-The test scene drives physics with simulated `Input.set_gravity()` values, i.e. the
-same code path used by real device tilt:
+### Automated headless QA (45 checks)
+The test scene drives physics and sensors with `Input.set_gravity()`,
+`Input.set_accelerometer()` and `Input.set_gyroscope()` — the same Godot APIs real
+Android sensor events feed:
 
 ```bash
 godot --headless --path . res://tests/test_scene.tscn
@@ -129,15 +161,28 @@ godot --headless --path . res://tests/test_scene.tscn
 
 It verifies:
 * levels load, single/dual marbles spawn, tilt moves both simultaneously;
+* accelerometer fallback, sensor-fused gravity, gyroscope lead, calibration,
+  dead zone and inverted axes through the real `GyroController` code path;
+* angular velocity consistent with rolling, board boundaries, no floor tunnelling;
 * the center partition blocks both marbles and neither can escape its board;
 * target holes trigger victory, a secured marble stays locked, and dual mode waits
   for the second marble;
 * penalty holes respawn the marble;
 * moving obstacles actually move;
-* progression unlocks and save/load round-trip (best time and stars).
+* landscape orientation, responsive-scale helper, signed release preset configuration;
+* progression unlocks and save/load round-trip (best time and stars);
+* clean shutdown with no ObjectDB or resource leaks.
 
 Exit code `0` means all checks passed. Headless mode skips draw calls only
 (`scripts/visual.gd`); collision and physics are identical to a device build.
+
+### What was verified here vs. on a device
+The current Termux environment exposes `android.hardware.sensor.accelerometer` and
+`android.hardware.sensor.gyroscope` via `pm list features`, but it has no Android SDK,
+export templates, `adb`, or a Godot Android activity. Therefore **real sensor data,
+actual APK installation, touch input and GPU rendering could not be exercised here**.
+The sensor code path is covered headlessly with injected sensor values, and the
+following checklist is for the physical device:
 
 ### Manual device QA checklist
 1. Install the debug APK and launch in landscape.
@@ -166,7 +211,15 @@ The level generator checks that every start can reach its goal after holes are p
 
 ## 7. Requirements
 
-* Godot 4.3-stable (export templates for Android)
-* Android SDK platform 34 + build tools 34, JDK 17 for APK builds
+* Godot 4.7.2-stable (export templates for Android)
+* Android SDK platform 36 + build tools 36, JDK 17 for APK builds
 * Android device with accelerometer/gravity sensor (touch fallback otherwise)
 * No runtime network access or permissions beyond basic app installation
+
+### Tested configuration
+* Godot `4.7.2.stable.termux`: editor import clean, every scene instantiated clean,
+  QA suite `45 / 45`, zero leaks over repeated runs.
+* Both export presets parse successfully; local export stops only because this
+  environment lacks Android SDK/templates/keystore. The GitHub Actions workflow
+  provides those on Ubuntu and produces the debug APK (and signed release APK when
+  secrets are configured).

@@ -52,6 +52,12 @@ static func panel(bg: Color = DARK) -> PanelContainer:
 	p.add_theme_stylebox_override("panel", style(bg, GOLD.darkened(0.35), 14, 2))
 	return p
 
+## Uniform scale that keeps UI fitted on short landscape phones while leaving
+## 720p-and-larger displays at native size.
+static func responsive_scale(viewport: Vector2) -> float:
+	var ratio := minf(viewport.x / 1280.0, viewport.y / 720.0)
+	return clampf(ratio, 0.68, 1.0)
+
 static func backdrop(parent: Control) -> Control:
 	var back := preload("res://scenes/ui/backdrop.tscn").instantiate()
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)

@@ -8,6 +8,7 @@ var _heading: Label
 var _next: Button
 var _has_next := false
 var _panel: PanelContainer
+var _ui_scale := 1.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -23,6 +24,9 @@ func _ready() -> void:
 	_panel = UITheme.panel(Color(0.055, 0.044, 0.032, 0.99))
 	_panel.custom_minimum_size = Vector2(500, 490)
 	center.add_child(_panel)
+	_ui_scale = UITheme.responsive_scale(get_viewport_rect().size)
+	_panel.pivot_offset = _panel.custom_minimum_size * 0.5
+	_panel.scale = Vector2(_ui_scale, _ui_scale)
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 12)
 	_panel.add_child(vbox)
@@ -67,9 +71,9 @@ func show_results(level: LevelData, time_sec: float, stars: int) -> void:
 	_next.disabled = false
 	_next.text = Localization.t("next") if _has_next else Localization.t("levels")
 	show()
-	_panel.scale = Vector2(0.92, 0.92)
+	_panel.scale = Vector2(_ui_scale * 0.92, _ui_scale * 0.92)
 	var tween := create_tween()
-	tween.tween_property(_panel, "scale", Vector2.ONE, 0.28).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tween.tween_property(_panel, "scale", Vector2(_ui_scale, _ui_scale), 0.28).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	AudioManager.play_sfx("success", -2.0)
 
 func _on_next_pressed() -> void:

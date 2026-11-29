@@ -67,7 +67,7 @@ func setup(id: int, spawn_position: Vector3) -> void:
 	_spawn = spawn_position
 	global_position = spawn_position
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if secured or _falling:
 		return
 	var tilt := GyroController.get_tilt()
@@ -78,6 +78,13 @@ func _physics_process(_delta: float) -> void:
 	if planar.length() > MAX_SPEED:
 		planar = planar.normalized() * MAX_SPEED
 		linear_velocity = Vector3(planar.x, linear_velocity.y, planar.z)
+
+	# Rolling constraint: a sphere on a floor has v = -omega x r with
+	# r = (0, -RADIUS, 0). Collisions still own linear/angular integration;
+	# this only steers the spin towards the physically correct roll.
+	if planar.length_squared() > 0.04:
+		var rolling := Vector3(planar.z / RADIUS, 0.0, -planar.x / RADIUS)
+		angular_velocity = angular_velocity.lerp(rolling, clampf(delta * 14.0, 0.0, 1.0))
 
 func _on_body_entered(_body: Node) -> void:
 	if secured or _falling:

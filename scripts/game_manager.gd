@@ -122,4 +122,8 @@ func goto_how_to() -> void:
 
 func quit_game() -> void:
 	SaveManager.save_game()
+	AudioManager.finalize_audio()
+	# Give the audio server several mixes to release stopped playback objects.
+	for i in range(12):
+		await get_tree().process_frame
 	get_tree().quit()
