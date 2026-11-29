@@ -1,126 +1,176 @@
-name: Build Android APKs
+name: Build MarbleMaze3D Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   GODOT_VERSION: 4.7.2-stable
   GODOT_TEMPLATE_DIR: 4.7.2.stable
   DEBUG_APK: build/marble_maze_3d.apk
   RELEASE_APK: build/marble_maze_3d-release.apk
-  # Configure these repository secrets to produce a signed release APK:
-  #   RELEASE_KEYSTORE_BASE64  (base64 of the .keystore file)
-  #   RELEASE_KEYSTORE_PASSWORD (store password, also used for the key)
-  #   RELEASE_KEY_ALIAS        (key alias)
-  RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-  RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-  RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
 
 jobs:
   build-apk:
-    name: Test and export Android APKs
+    name: Test and Build Android APK
     runs-on: ubuntu-22.04
+    timeout-minutes: 45
+
     steps:
-      - name: Check out repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # Android SDK setup - Updated to v4
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK Packages
         run: |
           yes | sdkmanager --licenses > /dev/null
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "platform-tools"
 
-      - name: Cache Godot export templates
+      - name: Cache Godot Export Templates
         id: godot-cache
         uses: actions/cache@v4
         with:
           path: ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
           key: godot-templates-${{ env.GODOT_VERSION }}
 
-      - name: Download Godot 4.7.2 editor
+      - name: Download Godot Editor
         run: |
           mkdir -p "$RUNNER_TEMP/godot"
-          curl -L --fail --retry 3 -o "$RUNNER_TEMP/godot.zip" \
+
+          curl -L --fail --retry 3 \
+            -o "$RUNNER_TEMP/godot.zip" \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
-          unzip -q -o "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+
+          unzip -q -o "$RUNNER_TEMP/godot.zip" \
+            -d "$RUNNER_TEMP/godot"
+
           chmod +x "$RUNNER_TEMP/godot"/Godot_*_linux.x86_64
 
-      - name: Install Godot export templates
+      - name: Install Godot Export Templates
         if: steps.godot-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
-          curl -L --fail --retry 3 -o "$RUNNER_TEMP/templates.tpz" \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          unzip -q -o "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/templates"
-          cp -r "$RUNNER_TEMP/templates/templates/." "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/"
 
-      - name: Configure Godot for Android
+          curl -L --fail --retry 3 \
+            -o "$RUNNER_TEMP/templates.tpz" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+
+          mkdir -p "$RUNNER_TEMP/templates"
+
+          unzip -q -o "$RUNNER_TEMP/templates.tpz" \
+            -d "$RUNNER_TEMP/templates"
+
+          cp -r "$RUNNER_TEMP/templates/templates/." \
+            "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/"
+
+      - name: Configure Godot Android Environment
         run: |
-          mkdir -p "$HOME/.config/godot" "$HOME/.local/share/godot/keystores" build android
-          "$RUNNER_TEMP/godot"/Godot_*_linux.x86_64 --headless --path . --editor --quit
+          mkdir -p "$HOME/.config/godot"
+          mkdir -p "$HOME/.local/share/godot/keystores"
+          mkdir -p build android
+
+          GODOT="$RUNNER_TEMP/godot/Godot_${GODOT_VERSION}_linux.x86_64"
+
+          "$GODOT" --headless --path . --editor --quit
+
           SETTINGS="$HOME/.config/godot/editor_settings-4.7.tres"
-          sed -i "s|^export/android/android_sdk_path = .*|export/android/android_sdk_path = \"$ANDROID_HOME\"|" "$SETTINGS"
-          sed -i "s|^export/android/java_sdk_path = .*|export/android/java_sdk_path = \"$JAVA_HOME\"|" "$SETTINGS"
+
+          if [ -f "$SETTINGS" ]; then
+            sed -i "s|^export/android/android_sdk_path = .*|export/android/android_sdk_path = \"$ANDROID_HOME\"|" "$SETTINGS"
+            sed -i "s|^export/android/java_sdk_path = .*|export/android/java_sdk_path = \"$JAVA_HOME\"|" "$SETTINGS"
+          fi
+
           keytool -genkeypair -v \
             -keystore "$HOME/.local/share/godot/keystores/debug.keystore" \
-            -storepass android -keypass android \
-            -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
-            -validity 10000 -noprompt
+            -storepass android \
+            -keypass android \
+            -alias androiddebugkey \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -validity 10000 \
+            -noprompt
 
-      - name: Import project resources
+      - name: Import Project Resources
         run: |
-          "$RUNNER_TEMP/godot"/Godot_*_linux.x86_64 --headless --path . --editor --quit
+          GODOT="$RUNNER_TEMP/godot/Godot_${GODOT_VERSION}_linux.x86_64"
+          "$GODOT" --headless --path . --editor --quit
 
-      - name: Run headless QA suite
+      - name: Run Project QA Tests
         run: |
-          "$RUNNER_TEMP/godot"/Godot_*_linux.x86_64 \
-            --headless --path . res://tests/test_scene.tscn
+          GODOT="$RUNNER_TEMP/godot/Godot_${GODOT_VERSION}_linux.x86_64"
 
-      - name: Export debug APK
+          "$GODOT" \
+            --headless \
+            --path . \
+            res://tests/test_scene.tscn
+
+      - name: Export Debug APK
         run: |
-          "$RUNNER_TEMP/godot"/Godot_*_linux.x86_64 \
-            --headless --path . --export-debug "Android" "$DEBUG_APK"
+          GODOT="$RUNNER_TEMP/godot/Godot_${GODOT_VERSION}_linux.x86_64"
+
+          "$GODOT" \
+            --headless \
+            --path . \
+            --export-debug "Android" "$DEBUG_APK"
+
           test -s "$DEBUG_APK"
           ls -lh "$DEBUG_APK"
 
-      - name: Export signed release APK
-        if: env.RELEASE_KEYSTORE_BASE64 != ''
+      - name: Export Signed Release APK
+        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
         env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android/release.keystore
-          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ env.RELEASE_KEY_ALIAS }}
-          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ env.RELEASE_KEYSTORE_PASSWORD }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.RELEASE_KEY_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
         run: |
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > android/release.keystore
-          "$RUNNER_TEMP/godot"/Godot_*_linux.x86_64 \
-            --headless --path . --export-release "Android Release" "$RELEASE_APK"
+          GODOT="$RUNNER_TEMP/godot/Godot_${GODOT_VERSION}_linux.x86_64"
+
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" \
+            | base64 --decode > android/release.keystore
+
+          "$GODOT" \
+            --headless \
+            --path . \
+            --export-release "Android Release" "$RELEASE_APK"
+
           test -s "$RELEASE_APK"
           apksigner verify --print-certs "$RELEASE_APK"
           ls -lh "$RELEASE_APK"
 
-      - name: Upload debug APK
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: marble-maze-3d-debug-apk
+          name: MarbleMaze3D-Debug-APK
           path: ${{ env.DEBUG_APK }}
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload signed release APK
-        if: env.RELEASE_KEYSTORE_BASE64 != ''
+      - name: Upload Signed Release APK
+        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: marble-maze-3d-release-apk
+          name: MarbleMaze3D-Release-APK
           path: ${{ env.RELEASE_APK }}
           if-no-files-found: error
           retention-days: 90
