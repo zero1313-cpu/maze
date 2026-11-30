@@ -22,29 +22,72 @@ var _target_mat: StandardMaterial3D
 var _hazard_mat: StandardMaterial3D
 var _shaft_mat: StandardMaterial3D
 
+# A level contains hundreds of identical boxes. Sharing immutable resources
+# avoids duplicate shader state and collision-shape allocations, especially in
+# dual mode where two builders are created.
+static var _shared_materials: Dictionary = {}
+static var _shape_cache: Dictionary = {}
+static var _unit_box: BoxMesh
+static var _hole_cylinder: CylinderMesh
+static var _hole_torus: TorusMesh
+static var _corner_sphere: SphereMesh
+static var target_lights_enabled := true
+
 func _ready() -> void:
-	_wood_floor = _make_wood("res://assets/textures/wood_cherry.png", Color(1.0, 0.96, 0.9), 0.24)
-	_wood_wall = _make_wood("res://assets/textures/wood_walnut.png", Color(1.0, 0.97, 0.93), 0.32)
-	_wood_dark = _make_wood("res://assets/textures/wood_dark.png", Color(0.9, 0.88, 0.86), 0.42)
-	_brass = StandardMaterial3D.new()
-	_brass.metallic = 0.85
-	_brass.roughness = 0.28
-	_brass.albedo_color = Color(0.62, 0.45, 0.2)
-	_target_mat = StandardMaterial3D.new()
-	_target_mat.albedo_color = Color(0.12, 0.42, 0.38)
-	_target_mat.emission_enabled = true
-	_target_mat.emission = Color(0.1, 0.95, 0.72)
-	_target_mat.emission_energy_multiplier = 2.2
-	_target_mat.metallic = 0.4
-	_target_mat.roughness = 0.25
-	_hazard_mat = StandardMaterial3D.new()
-	_hazard_mat.albedo_color = Color(0.16, 0.05, 0.04)
-	_hazard_mat.emission_enabled = true
-	_hazard_mat.emission = Color(0.6, 0.08, 0.03)
-	_hazard_mat.emission_energy_multiplier = 0.6
-	_shaft_mat = StandardMaterial3D.new()
-	_shaft_mat.albedo_color = Color(0.045, 0.03, 0.022)
-	_shaft_mat.roughness = 1.0
+	_wood_floor = _cached_material("wood_floor", _make_wood.bind(
+			"res://assets/textures/wood_cherry.png", Color(1.0, 0.96, 0.9), 0.24))
+	_wood_wall = _cached_material("wood_wall", _make_wood.bind(
+			"res://assets/textures/wood_walnut.png", Color(1.0, 0.97, 0.93), 0.32))
+	_wood_dark = _cached_material("wood_dark", _make_wood.bind(
+			"res://assets/textures/wood_dark.png", Color(0.9, 0.88, 0.86), 0.42))
+	_brass = _cached_material("brass", _make_brass)
+	_target_mat = _cached_material("target", _make_target_material)
+	_hazard_mat = _cached_material("hazard", _make_hazard_material)
+	_shaft_mat = _cached_material("shaft", _make_shaft_material)
+
+func _cached_material(key: String, factory: Callable) -> StandardMaterial3D:
+	if not _shared_materials.has(key):
+		_shared_materials[key] = factory.call()
+	return _shared_materials[key]
+
+func _box_shape(size: Vector3) -> BoxShape3D:
+	if not _shape_cache.has(size):
+		var shape := BoxShape3D.new()
+		shape.size = size
+		_shape_cache[size] = shape
+	return _shape_cache[size]
+
+func _unit_box_mesh() -> BoxMesh:
+	if _unit_box == null:
+		_unit_box = BoxMesh.new()
+		_unit_box.size = Vector3.ONE
+	return _unit_box
+
+func _hole_cylinder_mesh() -> CylinderMesh:
+	if _hole_cylinder == null:
+		_hole_cylinder = CylinderMesh.new()
+		_hole_cylinder.top_radius = HOLE_GAP * 0.52
+		_hole_cylinder.bottom_radius = HOLE_GAP * 0.52
+		_hole_cylinder.height = 1.3
+		_hole_cylinder.radial_segments = 24
+	return _hole_cylinder
+
+func _hole_torus_mesh() -> TorusMesh:
+	if _hole_torus == null:
+		_hole_torus = TorusMesh.new()
+		_hole_torus.inner_radius = HOLE_GAP * 0.46
+		_hole_torus.outer_radius = HOLE_GAP * 0.70
+		_hole_torus.rings = 8
+		_hole_torus.ring_segments = 32
+	return _hole_torus
+
+func _corner_sphere_mesh() -> SphereMesh:
+	if _corner_sphere == null:
+		_corner_sphere = SphereMesh.new()
+		_corner_sphere.radius = 0.19
+		_corner_sphere.rings = 8
+		_corner_sphere.radial_segments = 16
+	return _corner_sphere
 
 func _make_wood(path: String, tint: Color, roughness: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -59,6 +102,37 @@ func _make_wood(path: String, tint: Color, roughness: float) -> StandardMaterial
 		mat.normal_enabled = true
 		mat.normal_texture = load(normal_path)
 		mat.normal_scale = 0.45
+	return mat
+
+func _make_brass() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.metallic = 0.85
+	mat.roughness = 0.28
+	mat.albedo_color = Color(0.62, 0.45, 0.2)
+	return mat
+
+func _make_target_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.12, 0.42, 0.38)
+	mat.emission_enabled = true
+	mat.emission = Color(0.1, 0.95, 0.72)
+	mat.emission_energy_multiplier = 2.2
+	mat.metallic = 0.4
+	mat.roughness = 0.25
+	return mat
+
+func _make_hazard_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.16, 0.05, 0.04)
+	mat.emission_enabled = true
+	mat.emission = Color(0.6, 0.08, 0.03)
+	mat.emission_energy_multiplier = 0.6
+	return mat
+
+func _make_shaft_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.045, 0.03, 0.022)
+	mat.roughness = 1.0
 	return mat
 
 func _clear() -> void:
@@ -138,29 +212,27 @@ func _xform(size: Vector3, pos: Vector3) -> Transform3D:
 	return Transform3D(Basis.IDENTITY.scaled(size), pos)
 
 func _add_box(body: StaticBody3D, size: Vector3, pos: Vector3) -> void:
-	var shape := BoxShape3D.new()
-	shape.size = size
 	var cs := CollisionShape3D.new()
-	cs.shape = shape
+	cs.shape = _box_shape(size)
 	cs.transform = Transform3D(Basis.IDENTITY, pos)
 	body.add_child(cs)
 
 func _add_multimesh(name: String, transforms: Array[Transform3D], material: Material) -> void:
 	if transforms.is_empty() or not Visual.enabled():
 		return
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = name
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
+	mm.mesh = _unit_box_mesh()
 	mm.instance_count = transforms.size()
 	for i in range(transforms.size()):
 		mm.set_instance_transform(i, transforms[i])
 	mmi.multimesh = mm
 	mmi.material_override = material
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# The sun is above the board: floor and rims add shadow passes without
+	# contributing a visible silhouette. Walls remain shadow casters.
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if name == "Walls" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 
 func _add_hole_floor(body: StaticBody3D, strips: Array[Transform3D], pos: Vector3) -> void:
@@ -184,28 +256,18 @@ func _add_hole_visual(pos: Vector3, is_target: bool, board_id: int,
 		target_cb: Callable, hazard_cb: Callable) -> void:
 	if Visual.enabled():
 		var shaft := MeshInstance3D.new()
-		var cylinder := CylinderMesh.new()
-		cylinder.top_radius = HOLE_GAP * 0.52
-		cylinder.bottom_radius = HOLE_GAP * 0.52
-		cylinder.height = 1.3
-		cylinder.radial_segments = 24
-		shaft.mesh = cylinder
+		shaft.mesh = _hole_cylinder_mesh()
 		shaft.position = pos + Vector3(0, -0.75, 0)
 		shaft.material_override = _shaft_mat
 		add_child(shaft)
 
 		var torus := MeshInstance3D.new()
-		var ring := TorusMesh.new()
-		ring.inner_radius = HOLE_GAP * 0.46
-		ring.outer_radius = HOLE_GAP * 0.70
-		ring.rings = 8
-		ring.ring_segments = 32
-		torus.mesh = ring
+		torus.mesh = _hole_torus_mesh()
 		torus.position = pos + Vector3(0, 0.012, 0)
 		torus.material_override = _target_mat if is_target else _hazard_mat
 		add_child(torus)
 
-	if is_target:
+	if is_target and target_lights_enabled:
 		var light := OmniLight3D.new()
 		light.light_color = Color(0.2, 1.0, 0.75)
 		light.light_energy = 1.6
@@ -253,10 +315,8 @@ func _add_frame(center: Vector3, width: float, depth: float) -> void:
 	]
 	for spec in specs:
 		var mi := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = spec[0]
-		mi.mesh = box
-		mi.position = spec[1]
+		mi.mesh = _unit_box_mesh()
+		mi.transform = _xform(spec[0], spec[1])
 		mi.material_override = _wood_dark
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(mi)
@@ -264,11 +324,7 @@ func _add_frame(center: Vector3, width: float, depth: float) -> void:
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var cap := MeshInstance3D.new()
-			var sphere := SphereMesh.new()
-			sphere.radius = 0.19
-			sphere.rings = 8
-			sphere.radial_segments = 16
-			cap.mesh = sphere
+			cap.mesh = _corner_sphere_mesh()
 			cap.position = Vector3(center.x + sx * (width / 2.0 + frame_t / 2.0), 0.28,
 					center.z + sz * (depth / 2.0 + frame_t / 2.0))
 			cap.material_override = _brass
@@ -280,26 +336,20 @@ func add_partition(center_x: float, depth: float, width: float) -> void:
 	var body := StaticBody3D.new()
 	body.name = "CenterPartition"
 	body.collision_layer = LAYER_STATIC
-	var shape := BoxShape3D.new()
-	shape.size = size
 	var cs := CollisionShape3D.new()
-	cs.shape = shape
+	cs.shape = _box_shape(size)
 	body.position = Vector3(center_x, 1.0, 0)
 	body.add_child(cs)
 	add_child(body)
 	if Visual.enabled():
 		var mi := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = size
-		mi.mesh = box
-		mi.position = body.position
+		mi.mesh = _unit_box_mesh()
+		mi.transform = _xform(size, body.position)
 		mi.material_override = _wood_dark
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(mi)
 		var trim := MeshInstance3D.new()
-		var trim_box := BoxMesh.new()
-		trim_box.size = Vector3(width + 0.08, 0.1, depth + 0.08)
-		trim.mesh = trim_box
-		trim.position = Vector3(center_x, 2.32, 0)
+		trim.mesh = _unit_box_mesh()
+		trim.transform = _xform(Vector3(width + 0.08, 0.1, depth + 0.08), Vector3(center_x, 2.32, 0))
 		trim.material_override = _brass
 		add_child(trim)

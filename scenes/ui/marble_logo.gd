@@ -2,10 +2,16 @@ extends Control
 ## Decorative drawn steel marble with a moving specular highlight.
 
 var _phase := 0.0
+var _since_redraw := 0.0
 
 func _process(delta: float) -> void:
 	_phase += delta
-	queue_redraw()
+	# The highlight moves slowly; 20 Hz is visually identical to 60 Hz here
+	# while avoiding a 14-circle + 48-segment redraw on every frame.
+	_since_redraw += delta
+	if _since_redraw >= 0.05:
+		_since_redraw = 0.0
+		queue_redraw()
 
 func _draw() -> void:
 	var center := size * 0.5

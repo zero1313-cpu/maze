@@ -67,8 +67,13 @@ func _setup_environment() -> void:
 	env.glow_bloom = 0.25
 	we.environment = env
 	add_child(we)
-	if quality == "low" and get_viewport() != null:
-		get_viewport().scaling_3d_scale = 0.8
+	# Low quality drops target lights; medium keeps full resolution and glow
+	# but skips MSAA, giving mid-range devices a real tier between low/high.
+	MazeBuilder.target_lights_enabled = quality != "low"
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.scaling_3d_scale = 0.8 if quality == "low" else 1.0
+		viewport.msaa_3d = Viewport.MSAA_DISABLED if quality != "high" else Viewport.MSAA_2X
 
 func _setup_lights() -> void:
 	var sun := DirectionalLight3D.new()
@@ -115,6 +120,11 @@ func _frame_camera(width: float, depth: float, center: Vector3) -> void:
 	camera.position = _camera_base
 	camera.look_at(_camera_target)
 	camera.far = dist * 4.0 + 80.0
+	# The fixed 70 m shadow range covered empty space around the board.
+	# Fit it to the actual framing distance instead.
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if sun != null:
+		sun.directional_shadow_max_distance = dist * 1.35 + 6.0
 
 func _setup_ui() -> void:
 	hud = HUD_SCENE.instantiate()

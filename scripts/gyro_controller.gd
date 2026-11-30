@@ -20,9 +20,36 @@ var _gyro_rate := Vector2.ZERO
 var _sensor_seen := false
 var _touch_active := false
 
+# Hot-path settings are cached and refreshed only when the save data changes.
+# get_tilt() runs once per marble per physics tick, so repeated dictionary
+# lookups and type conversions would otherwise cost hundreds of calls/second.
+var _smoothing := 0.18
+var _control_mode := "auto"
+var _sensitivity_preset := "medium"
+var _sensitivity_custom := 1.0
+var _dead_zone := 0.08
+var _invert_x := false
+var _invert_z := false
+
 func _ready() -> void:
+	_refresh_settings()
+	SaveManager.data_changed.connect(_refresh_settings)
 	neutral = SaveManager.get_calibration()
 	filtered_gravity = neutral
+
+## Public refresh for callers that update SaveManager.data directly (tests and
+## tools). Normal settings changes emit SaveManager.data_changed automatically.
+func refresh_settings() -> void:
+	_refresh_settings()
+
+func _refresh_settings() -> void:
+	_smoothing = clampf(float(SaveManager.get_setting("smoothing", 0.18)), 0.01, 1.0)
+	_control_mode = String(SaveManager.get_setting("control_mode", "auto"))
+	_sensitivity_preset = String(SaveManager.get_setting("sensitivity_preset", "medium"))
+	_sensitivity_custom = clampf(float(SaveManager.get_setting("sensitivity_custom", 1.0)), 0.2, 3.0)
+	_dead_zone = clampf(float(SaveManager.get_setting("dead_zone", 0.08)), 0.0, 0.5)
+	_invert_x = bool(SaveManager.get_setting("invert_x", false))
+	_invert_z = bool(SaveManager.get_setting("invert_z", false))
 
 func _physics_process(delta: float) -> void:
 	var gravity := Input.get_gravity()
@@ -35,8 +62,7 @@ func _physics_process(delta: float) -> void:
 	if gravity.length_squared() > 4.0:
 		_sensor_seen = true
 
-	var tau := clampf(float(SaveManager.get_setting("smoothing", 0.18)), 0.01, 1.0)
-	var alpha := 1.0 - exp(-delta / tau)
+	var alpha := 1.0 - exp(-delta / _smoothing)
 	filtered_gravity = filtered_gravity.lerp(gravity, alpha)
 
 	# Small gyroscopic lead: counteracts sensor fusion latency at fast tilts.
@@ -47,17 +73,15 @@ func has_motion_sensor() -> bool:
 	return _sensor_seen
 
 func using_touch_fallback() -> bool:
-	var mode := String(SaveManager.get_setting("control_mode", "auto"))
-	return mode == "touch" or (mode == "auto" and not _sensor_seen)
+	return _control_mode == "touch" or (_control_mode == "auto" and not _sensor_seen)
 
 func sensitivity_value() -> float:
-	var preset := String(SaveManager.get_setting("sensitivity_preset", "medium"))
-	if preset == "custom":
-		return clampf(float(SaveManager.get_setting("sensitivity_custom", 1.0)), 0.2, 3.0)
-	return PRESETS.get(preset, 1.0)
+	if _sensitivity_preset == "custom":
+		return _sensitivity_custom
+	return PRESETS.get(_sensitivity_preset, 1.0)
 
 func dead_zone_value() -> float:
-	return clampf(float(SaveManager.get_setting("dead_zone", 0.08)), 0.0, 0.5)
+	return _dead_zone
 
 ## Returns board-plane tilt in -1..1: x = left/right, y = back/forward.
 func get_tilt() -> Vector2:
@@ -71,12 +95,11 @@ func get_tilt() -> Vector2:
 		tilt = Vector2(delta_g.x, delta_g.y) / G
 		tilt += _gyro_rate * 0.022
 
-	var dead := dead_zone_value()
-	tilt.x = _apply_dead_zone(tilt.x, dead)
-	tilt.y = _apply_dead_zone(tilt.y, dead)
-	if bool(SaveManager.get_setting("invert_x", false)):
+	tilt.x = _apply_dead_zone(tilt.x, _dead_zone)
+	tilt.y = _apply_dead_zone(tilt.y, _dead_zone)
+	if _invert_x:
 		tilt.x = -tilt.x
-	if bool(SaveManager.get_setting("invert_z", false)):
+	if _invert_z:
 		tilt.y = -tilt.y
 	return tilt.limit_length(1.0)
 

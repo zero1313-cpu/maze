@@ -15,14 +15,16 @@ var secured: bool = false
 var _spawn := Vector3.ZERO
 var _falling := false
 
+# Both marbles in dual mode are identical; share their render resources.
+static var _shared_sphere_mesh: SphereMesh
+static var _shared_steel_material: StandardMaterial3D
+
 func _ready() -> void:
 	mass = 1.15
 	gravity_scale = 1.0
 	linear_damp = 0.28
 	angular_damp = 0.22
 	can_sleep = false
-	contact_monitor = true
-	max_contacts_reported = 4
 	collision_layer = LAYER_MARBLE
 	collision_mask = 1 | 2
 
@@ -34,13 +36,14 @@ func _ready() -> void:
 	add_child(cs)
 
 	if Visual.enabled():
-		var sphere := SphereMesh.new()
-		sphere.radius = RADIUS
-		sphere.rings = 24
-		sphere.radial_segments = 32
+		if _shared_sphere_mesh == null:
+			_shared_sphere_mesh = SphereMesh.new()
+			_shared_sphere_mesh.radius = RADIUS
+			_shared_sphere_mesh.rings = 24
+			_shared_sphere_mesh.radial_segments = 32
 		var mesh := MeshInstance3D.new()
 		mesh.name = "SteelSphere"
-		mesh.mesh = sphere
+		mesh.mesh = _shared_sphere_mesh
 		mesh.material_override = _steel_material()
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(mesh)
@@ -53,14 +56,16 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 
 func _steel_material() -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.76, 0.81, 0.86)
-	mat.metallic = 0.92
-	mat.roughness = 0.22
-	mat.roughness_texture = load("res://assets/textures/steel_roughness.png")
-	mat.clearcoat_enabled = true
-	mat.clearcoat_roughness = 0.08
-	return mat
+	if _shared_steel_material == null:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.76, 0.81, 0.86)
+		mat.metallic = 0.92
+		mat.roughness = 0.22
+		mat.roughness_texture = load("res://assets/textures/steel_roughness.png")
+		mat.clearcoat_enabled = true
+		mat.clearcoat_roughness = 0.08
+		_shared_steel_material = mat
+	return _shared_steel_material
 
 func setup(id: int, spawn_position: Vector3) -> void:
 	board_id = id

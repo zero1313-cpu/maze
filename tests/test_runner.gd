@@ -76,6 +76,19 @@ func _run_tests() -> void:
 		and bool(export_cfg.get_value("preset.1.options", "package/signed", false)),
 		"signed Android release preset is configured")
 
+	var roll_cfg := ConfigFile.new()
+	var music_cfg := ConfigFile.new()
+	_log(roll_cfg.load("res://assets/sounds/roll.wav.import") == OK
+		and music_cfg.load("res://assets/music/ambient_loop.wav.import") == OK
+		and int(roll_cfg.get_value("params", "edit/loop_mode", 0)) == 1
+		and int(music_cfg.get_value("params", "edit/loop_mode", 0)) == 1,
+		"rolling and music samples loop without playback restarts")
+	var texture_cfg := ConfigFile.new()
+	_log(texture_cfg.load("res://assets/textures/wood_cherry.png.import") == OK
+		and int(texture_cfg.get_value("params", "compress/mode", 0)) == 1
+		and bool(texture_cfg.get_value("params", "mipmaps/generate", false)),
+		"3D textures use compressed mipmaps")
+
 	var saved_settings: Dictionary = (SaveManager.data.get("settings", {}) as Dictionary).duplicate()
 	var saved_calibration := SaveManager.get_calibration()
 	SaveManager.set_setting("control_mode", "auto")
@@ -84,6 +97,9 @@ func _run_tests() -> void:
 	SaveManager.set_setting("smoothing", 0.02)
 	SaveManager.set_setting("invert_x", false)
 	SaveManager.set_setting("invert_z", false)
+	_log(is_equal_approx(GyroController.sensitivity_value(), 1.0)
+		and is_equal_approx(GyroController.dead_zone_value(), 0.0),
+		"cached tilt settings refresh when save data changes")
 	GyroController.reset_orientation()
 	GyroController._sensor_seen = false
 	Input.set_gravity(Vector3.ZERO)
@@ -135,6 +151,7 @@ func _run_tests() -> void:
 	GyroController._sensor_seen = false
 	GyroController.neutral = saved_calibration
 	SaveManager.data["settings"] = saved_settings
+	SaveManager.data_changed.emit()
 
 	# ---------- ANDROID BACK NAVIGATION ----------
 	GameManager.set_state(GameManager.State.PLAYING)

@@ -7,6 +7,9 @@ var along_x := true
 var _origin := Vector3.ZERO
 var _phase := 0.0
 
+static var _mesh_cache: Dictionary = {}
+static var _shared_material: StandardMaterial3D
+
 func _ready() -> void:
 	sync_to_physics = true
 	_origin = position
@@ -15,16 +18,10 @@ func _ready() -> void:
 
 	var extent := Vector3(block_size.x, 0.82, block_size.y)
 	if Visual.enabled():
-		var box := BoxMesh.new()
-		box.size = extent
 		var mi := MeshInstance3D.new()
 		mi.name = "BlockMesh"
-		mi.mesh = box
-		var mat := StandardMaterial3D.new()
-		mat.albedo_texture = load("res://assets/textures/wood_dark.png")
-		mat.albedo_color = Color(0.92, 0.9, 0.86)
-		mat.roughness = 0.4
-		mi.material_override = mat
+		mi.mesh = _box_mesh(extent)
+		mi.material_override = _obstacle_material()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(mi)
 
@@ -38,6 +35,22 @@ func _ready() -> void:
 	pm.friction = 0.5
 	pm.bounce = 0.05
 	physics_material_override = pm
+
+func _box_mesh(extent: Vector3) -> BoxMesh:
+	if not _mesh_cache.has(extent):
+		var box := BoxMesh.new()
+		box.size = extent
+		_mesh_cache[extent] = box
+	return _mesh_cache[extent]
+
+func _obstacle_material() -> StandardMaterial3D:
+	if _shared_material == null:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = load("res://assets/textures/wood_dark.png")
+		mat.albedo_color = Color(0.92, 0.9, 0.86)
+		mat.roughness = 0.4
+		_shared_material = mat
+	return _shared_material
 
 func setup(size: Vector2, movement_speed: float, moves_along_x: bool) -> void:
 	block_size = size

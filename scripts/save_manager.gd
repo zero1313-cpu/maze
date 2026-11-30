@@ -83,6 +83,15 @@ func set_setting(key: String, value: Variant) -> void:
 	data["settings"] = settings
 	save_game()
 
+## Live updates for continuous controls (volume sliders): keep listeners in
+## sync without serializing JSON on every value_changed event. The caller must
+## call save_game() when the interaction ends.
+func set_setting_live(key: String, value: Variant) -> void:
+	var settings: Dictionary = data.get("settings", {})
+	settings[key] = value
+	data["settings"] = settings
+	data_changed.emit()
+
 func get_calibration() -> Vector3:
 	var c: Dictionary = data.get("calibration", {})
 	return Vector3(float(c.get("x", 0.0)), float(c.get("y", 0.0)), float(c.get("z", -9.81)))

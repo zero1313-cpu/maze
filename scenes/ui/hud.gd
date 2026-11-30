@@ -18,6 +18,9 @@ var _flash: ColorRect
 var _dpad: Control
 var _dpad_bits := [false, false, false, false]  # up, right, down, left
 var _toast_tween: Tween
+var _last_time_text := "00:00.00"
+var _last_tilt_value := 0.0
+var _last_touch_vector := Vector2.ZERO
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -128,10 +131,14 @@ func _process(_delta: float) -> void:
 	var touch_mode := GyroController.using_touch_fallback()
 	if _dpad.visible != touch_mode:
 		_dpad.visible = touch_mode
-	if touch_mode:
-		var v := Vector2(
-			float(int(_dpad_bits[1])) - float(int(_dpad_bits[3])),
-			float(int(_dpad_bits[2])) - float(int(_dpad_bits[0])))
+	# No D-pad polling or input writes while paused or on sensor control.
+	if not touch_mode or GameManager.state != GameManager.State.PLAYING:
+		return
+	var v := Vector2(
+		float(int(_dpad_bits[1])) - float(int(_dpad_bits[3])),
+		float(int(_dpad_bits[2])) - float(int(_dpad_bits[0])))
+	if v != _last_touch_vector:
+		_last_touch_vector = v
 		GyroController.set_touch_vector(v)
 
 func _refresh_labels() -> void:
@@ -149,7 +156,11 @@ func set_mode(mode: String, display_name: String) -> void:
 
 func set_time(seconds: float) -> void:
 	var minutes := int(seconds) / 60
-	_time_label.text = "%02d:%05.2f" % [minutes, seconds - float(minutes * 60)]
+	var text := "%02d:%05.2f" % [minutes, seconds - float(minutes * 60)]
+	if text == _last_time_text:
+		return
+	_last_time_text = text
+	_time_label.text = text
 
 func set_progress(count: int, total: int) -> void:
 	_progress_label.text = "" if total <= 1 else "● %d/%d" % [count, total]
@@ -158,7 +169,11 @@ func set_gyro_status(_touch: bool) -> void:
 	_refresh_labels()
 
 func set_tilt(tilt: Vector2) -> void:
-	_tilt_bar.value = tilt.x
+	var value := clampf(tilt.x, -1.0, 1.0)
+	if absf(value - _last_tilt_value) < 0.005:
+		return
+	_last_tilt_value = value
+	_tilt_bar.value = value
 
 func flash_penalty(_board_id: int) -> void:
 	var tween := create_tween()

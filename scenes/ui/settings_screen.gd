@@ -64,10 +64,10 @@ func _ready() -> void:
 	var audio := _section("AUDIO & VIDEO")
 	_slider_row(audio, "Sound volume", 0.0, 1.0, 0.01,
 		float(SaveManager.get_setting("sound_volume", 0.8)),
-		func(value: float) -> void: SaveManager.set_setting("sound_volume", value))
+		func(value: float) -> void: SaveManager.set_setting_live("sound_volume", value))
 	_slider_row(audio, "Music volume", 0.0, 1.0, 0.01,
 		float(SaveManager.get_setting("music_volume", 0.5)),
-		func(value: float) -> void: SaveManager.set_setting("music_volume", value))
+		func(value: float) -> void: SaveManager.set_setting_live("music_volume", value))
 	_check_row(audio, "Music enabled", bool(SaveManager.get_setting("music_enabled", true)),
 		func(value: bool) -> void: SaveManager.set_setting("music_enabled", value))
 	_option_row(audio, "Graphics quality", ["Low", "Medium", "High"], ["low", "medium", "high"],
@@ -152,6 +152,12 @@ func _on_reset_progress() -> void:
 	_reset_armed = false
 	_reset_button.text = "RESET PROGRESS ✓"
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE:
+		# Flush any live slider changes before leaving the screen.
+		SaveManager.save_game()
+
 func _on_back() -> void:
 	AudioManager.ui_click()
+	SaveManager.save_game()
 	GameManager.return_from_settings()

@@ -7,7 +7,6 @@ const SFX := {
 	"roll": "res://assets/sounds/roll.wav",
 	"fall": "res://assets/sounds/fall.wav",
 	"success": "res://assets/sounds/success.wav",
-	"penalty": "res://assets/sounds/penalty.wav",
 }
 const MUSIC := "res://assets/music/ambient_loop.wav"
 
@@ -78,8 +77,17 @@ func set_rolling(amount: float) -> void:
 func _process(delta: float) -> void:
 	if _roll == null:
 		return
+	# Idle is the common case. Avoid a linear_to_db() call and a volume write
+	# on every frame while no marble is rolling.
+	if _roll_target <= 0.001 and _roll.volume_db <= -79.9:
+		# A looping silent stream still costs mixer time; park it when faded out.
+		if _roll.playing:
+			_roll.stop()
+		return
 	var current := _roll.volume_db
 	var target := linear_to_db(maxf(0.0001, _roll_target * 0.5))
+	if absf(target - current) < 0.01 and (_roll_target <= 0.03 or _roll.playing):
+		return
 	var next := current + (target - current) * minf(1.0, delta * 8.0)
 	_roll.volume_db = next
 	if _roll_target > 0.03 and not _roll.playing:
