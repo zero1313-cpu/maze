@@ -154,8 +154,4 @@ func _on_reset_progress() -> void:
 
 func _on_back() -> void:
 	AudioManager.ui_click()
-	var path: String = String(GameManager.settings_return_path)
-	if path.ends_with("_maze.tscn"):
-		GameManager.set_state(GameManager.State.PLAYING)
-	get_tree().paused = false
-	get_tree().change_scene_to_file(path)
+	GameManager.return_from_settings()

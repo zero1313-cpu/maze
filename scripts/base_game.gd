@@ -97,6 +97,7 @@ func _setup_lights() -> void:
 func _setup_camera() -> void:
 	camera = Camera3D.new()
 	camera.name = "GameCamera"
+	camera.current = true
 	camera.fov = 44.0
 	camera.near = 0.1
 	camera.far = 220.0

@@ -45,6 +45,15 @@ func _run_tests() -> void:
 
 	_log(LevelManager.level_count("single") == 6, "six single levels loaded")
 	_log(LevelManager.level_count("dual") == 6, "six dual levels loaded")
+	_log(LevelManager.SINGLE_LEVEL_FILES.size() == 6 and LevelManager.DUAL_LEVEL_FILES.size() == 6,
+		"all 12 level resources are explicitly preloaded for Android")
+
+	var every_level_resolves := true
+	for mode in ["single", "dual"]:
+		for i in range(LevelManager.level_count(mode)):
+			if LevelManager.get_level(mode, i) == null:
+				every_level_resolves = false
+	_log(every_level_resolves, "every single and dual level index resolves")
 
 	# ---------- CONFIGURATION / ANDROID SENSOR PATH ----------
 	var orientation := String(ProjectSettings.get_setting("display/window/handheld/orientation", ""))
@@ -123,6 +132,17 @@ func _run_tests() -> void:
 	GyroController.neutral = saved_calibration
 	SaveManager.data["settings"] = saved_settings
 
+	# ---------- ANDROID BACK NAVIGATION ----------
+	GameManager.set_state(GameManager.State.PLAYING)
+	GameManager.handle_back()
+	_log(GameManager.state == GameManager.State.PAUSED,
+		"hardware Back pauses active play")
+	GameManager.handle_back()
+	_log(GameManager.state == GameManager.State.PLAYING,
+		"hardware Back resumes from pause")
+	GameManager.set_state(GameManager.State.MENU)
+	GameManager.settings_return_path = GameManager.MAIN_MENU
+
 	# ---------- SINGLE MAZE ----------
 	GameManager.mode = "single"
 	GameManager.level_index = 0
@@ -132,6 +152,11 @@ func _run_tests() -> void:
 	await _wait(10)
 	var marble: RigidBody3D = _find(single, "Marble_0") as RigidBody3D
 	_log(marble != null, "single maze spawns one marble")
+	var single_world := single.find_child("World", true, false)
+	_log(single_world != null and single_world.find_child("MazeBuilder", true, false) != null,
+		"single maze geometry is parented under World")
+	var single_camera := single.find_child("GameCamera", true, false) as Camera3D
+	_log(single_camera != null and single_camera.current, "single maze camera is active")
 	if marble != null:
 		var start_x := marble.global_position.x
 		var marble_spawn := marble.global_position
@@ -210,6 +235,13 @@ func _run_tests() -> void:
 	var marble_b: RigidBody3D = _find(dual, "Marble_1") as RigidBody3D
 	_log(marble_a != null and marble_b != null, "dual maze spawns two marbles")
 	_log(_find(dual, "CenterPartition") != null, "solid center partition exists")
+	var dual_world := dual.find_child("World", true, false)
+	_log(dual_world != null
+		and dual_world.find_child("MazeBuilder_A", true, false) != null
+		and dual_world.find_child("MazeBuilder_B", true, false) != null,
+		"both dual boards are parented under World")
+	var dual_camera := dual.find_child("GameCamera", true, false) as Camera3D
+	_log(dual_camera != null and dual_camera.current, "dual maze camera is active")
 	if marble_a != null and marble_b != null:
 		var xa0 := marble_a.global_position.x
 		var xb0 := marble_b.global_position.x

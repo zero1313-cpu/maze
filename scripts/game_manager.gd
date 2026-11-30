@@ -28,6 +28,33 @@ func _ready() -> void:
 	mode = String(SaveManager.get_setting("last_mode", "single"))
 	level_index = int(SaveManager.get_setting("last_level", 0))
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		handle_back()
+
+## Single entry point for Escape / Android Back so on-screen and hardware
+## navigation behave identically.
+func handle_back() -> void:
+	if state == State.PLAYING:
+		pause_game()
+		return
+	if state == State.PAUSED:
+		resume_game()
+		return
+
+	var scene := get_tree().current_scene
+	if scene == null:
+		return
+	var path := String(scene.scene_file_path)
+	if path == LEVEL_SELECT or path == HOW_TO:
+		goto_main_menu()
+	elif path == SETTINGS:
+		return_from_settings()
+	elif path == MAIN_MENU:
+		quit_game()
+	else:
+		goto_main_menu()
+
 func _process(delta: float) -> void:
 	if state == State.PLAYING:
 		elapsed += delta
@@ -39,7 +66,7 @@ func set_state(next: State) -> void:
 
 func start_level(next_mode: String, next_level: int) -> void:
 	get_tree().paused = false
-	mode = next_mode if next_mode == &"dual" else "single"
+	mode = next_mode if next_mode == "dual" else "single"
 	level_index = maxi(0, next_level)
 	elapsed = 0.0
 	secured_count = 0
@@ -104,7 +131,7 @@ func goto_main_menu() -> void:
 func goto_level_select(next_mode: String = "") -> void:
 	get_tree().paused = false
 	if next_mode != "":
-		mode = next_mode if next_mode == &"dual" else "single"
+		mode = next_mode if next_mode == "dual" else "single"
 		SaveManager.set_setting("last_mode", mode)
 	set_state(State.MENU)
 	get_tree().change_scene_to_file(LEVEL_SELECT)
@@ -114,6 +141,19 @@ func goto_settings(return_path: String = MAIN_MENU) -> void:
 	settings_return_path = return_path
 	set_state(State.MENU)
 	get_tree().change_scene_to_file(SETTINGS)
+
+## Returns from Settings to whichever screen opened it. Returning to a game
+## scene resumes play, matching the on-screen Back button.
+func return_from_settings() -> void:
+	get_tree().paused = false
+	var path := String(settings_return_path)
+	if path.is_empty() or path == SETTINGS:
+		path = MAIN_MENU
+	if path.ends_with("_maze.tscn"):
+		set_state(State.PLAYING)
+	else:
+		set_state(State.MENU)
+	get_tree().change_scene_to_file(path)
 
 func goto_how_to() -> void:
 	get_tree().paused = false
