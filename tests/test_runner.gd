@@ -56,6 +56,10 @@ func _run_tests() -> void:
 	_log(every_level_resolves, "every single and dual level index resolves")
 
 	# ---------- CONFIGURATION / ANDROID SENSOR PATH ----------
+	var project_cfg := ConfigFile.new()
+	var project_loaded := project_cfg.load("res://project.godot") == OK
+	_log(project_loaded and int(project_cfg.get_value("", "config_version", 0)) == 5,
+		"project config uses the Godot 4 format")
 	var orientation := String(ProjectSettings.get_setting("display/window/handheld/orientation", ""))
 	_log(orientation == "landscape", "Android manifest orientation is landscape")
 	_log(String(ProjectSettings.get_setting("display/window/stretch/mode", "")) == "canvas_items",
@@ -140,6 +144,12 @@ func _run_tests() -> void:
 	GameManager.handle_back()
 	_log(GameManager.state == GameManager.State.PLAYING,
 		"hardware Back resumes from pause")
+	GameManager.elapsed = 91.5
+	GameManager.secured_count = 2
+	GameManager.prepare_level("single", 0)
+	_log(is_zero_approx(GameManager.elapsed) and GameManager.secured_count == 0
+		and GameManager.marbles_total == 1,
+		"level preparation resets timer and secured state")
 	GameManager.set_state(GameManager.State.MENU)
 	GameManager.settings_return_path = GameManager.MAIN_MENU
 

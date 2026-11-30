@@ -1,6 +1,8 @@
 ; Engine configuration file for MARBLE MAZE 3D.
 ; Godot 4.7.2-stable, GDScript, OpenGL-compatible mobile renderer.
 
+config_version=5
+
 [application]
 
 config/name="Marble Maze 3D"

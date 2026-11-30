@@ -64,7 +64,9 @@ func set_state(next: State) -> void:
 	state = next
 	state_changed.emit(next)
 
-func start_level(next_mode: String, next_level: int) -> void:
+## Resets all per-run state without changing scenes. Used by start_level()
+## and when returning from Settings to a gameplay scene.
+func prepare_level(next_mode: String, next_level: int) -> void:
 	get_tree().paused = false
 	mode = next_mode if next_mode == "dual" else "single"
 	level_index = maxi(0, next_level)
@@ -75,6 +77,9 @@ func start_level(next_mode: String, next_level: int) -> void:
 	SaveManager.set_setting("last_level", level_index)
 	AudioManager.play_music()
 	set_state(State.PLAYING)
+
+func start_level(next_mode: String, next_level: int) -> void:
+	prepare_level(next_mode, next_level)
 	get_tree().change_scene_to_file(DUAL_GAME if mode == "dual" else SINGLE_GAME)
 
 func restart_level() -> void:
@@ -142,16 +147,17 @@ func goto_settings(return_path: String = MAIN_MENU) -> void:
 	set_state(State.MENU)
 	get_tree().change_scene_to_file(SETTINGS)
 
-## Returns from Settings to whichever screen opened it. Returning to a game
-## scene resumes play, matching the on-screen Back button.
+## Returns from Settings to whichever screen opened it. A maze scene is
+## recreated by the scene change, so its run state must be reset as well;
+## otherwise a fresh board would keep the previous timer and secured count.
 func return_from_settings() -> void:
-	get_tree().paused = false
 	var path := String(settings_return_path)
 	if path.is_empty() or path == SETTINGS:
 		path = MAIN_MENU
 	if path.ends_with("_maze.tscn"):
-		set_state(State.PLAYING)
+		prepare_level(mode, level_index)
 	else:
+		get_tree().paused = false
 		set_state(State.MENU)
 	get_tree().change_scene_to_file(path)
 
