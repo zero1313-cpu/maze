@@ -25,6 +25,9 @@ func _ready() -> void:
 	linear_damp = 0.28
 	angular_damp = 0.22
 	can_sleep = false
+	# Required for body_entered/impact SFX on RigidBody3D.
+	contact_monitor = true
+	max_contacts_reported = 4
 	collision_layer = LAYER_MARBLE
 	collision_mask = 1 | 2
 

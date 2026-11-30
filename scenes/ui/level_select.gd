@@ -6,7 +6,7 @@ var _mode_label: Label
 
 func _ready() -> void:
 	UITheme.backdrop(self)
-	_mode = GameManager.mode if GameManager.mode == &"dual" else "single"
+	_mode = GameManager.mode if GameManager.mode == "dual" else "single"
 	var root := VBoxContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.offset_left = 60

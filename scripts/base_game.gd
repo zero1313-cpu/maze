@@ -18,6 +18,10 @@ var marbles: Array[Marble] = []
 var _camera_base := Vector3.ZERO
 var _camera_target := Vector3.ZERO
 var _camera_offset := Vector2.ZERO
+var _frame_width := 0.0
+var _frame_depth := 0.0
+var _frame_center := Vector3.ZERO
+var _frame_valid := false
 
 signal hazard_hit(board_id: int)
 
@@ -39,6 +43,9 @@ func _ready() -> void:
 	GameManager.state_changed.connect(_on_state_changed)
 	AudioManager.play_music()
 	build_world()
+	# Android can report a zero/unsettled viewport size during _ready(). Reframe
+	# once after layout so the camera can never be left with an invalid matrix.
+	call_deferred("_reframe_deferred")
 
 func _setup_environment() -> void:
 	var we := WorldEnvironment.new()
@@ -73,7 +80,11 @@ func _setup_environment() -> void:
 	var viewport := get_viewport()
 	if viewport != null:
 		viewport.scaling_3d_scale = 0.8 if quality == "low" else 1.0
-		viewport.msaa_3d = Viewport.MSAA_DISABLED if quality != "high" else Viewport.MSAA_2X
+		# Some Android GL drivers fail to present MSAA render targets. The
+		# compatibility renderer stays reliable with MSAA off on device; glow,
+		# lighting and full resolution are preserved for high quality.
+		var force_no_msaa := OS.get_name() == "Android" and RenderingServer.get_current_rendering_method() == "gl_compatibility"
+		viewport.msaa_3d = Viewport.MSAA_DISABLED if quality != "high" or force_no_msaa else Viewport.MSAA_2X
 
 func _setup_lights() -> void:
 	var sun := DirectionalLight3D.new()
@@ -102,29 +113,58 @@ func _setup_lights() -> void:
 func _setup_camera() -> void:
 	camera = Camera3D.new()
 	camera.name = "GameCamera"
-	camera.current = true
 	camera.fov = 44.0
 	camera.near = 0.1
 	camera.far = 220.0
 	add_child(camera)
+	# Set current after the camera is inside the viewport tree so Android's
+	# viewport picks it up on the first rendered frame.
+	camera.current = true
+
+## A zero or malformed viewport size must never produce an infinite camera
+## distance. Headless runs use the project size; devices may briefly report 0.
+static func safe_viewport_aspect(size: Vector2) -> float:
+	var aspect := maxf(1.0, size.x) / maxf(1.0, size.y)
+	if aspect != aspect or aspect <= 0.0:
+		return 1.0
+	return clampf(aspect, 0.4, 3.0)
 
 func _frame_camera(width: float, depth: float, center: Vector3) -> void:
-	var fov := deg_to_rad(camera.fov)
-	var aspect := float(get_viewport().size.x) / maxf(1.0, float(get_viewport().size.y))
-	var hfov := 2.0 * atan(tan(fov * 0.5) * aspect)
-	var dist_v := (depth * 0.5) / tan(fov * 0.5)
-	var dist_h := (width * 0.5) / tan(hfov * 0.5)
+	_frame_width = width
+	_frame_depth = depth
+	_frame_center = center
+	_frame_valid = true
+	if not is_instance_valid(camera):
+		return
+	var viewport := get_viewport()
+	var viewport_size := Vector2(1280.0, 720.0)
+	if viewport != null:
+		viewport_size = viewport.size
+	var fov := deg_to_rad(clampf(camera.fov, 20.0, 100.0))
+	var half_fov := maxf(0.05, tan(fov * 0.5))
+	var aspect := safe_viewport_aspect(viewport_size)
+	var hfov := 2.0 * atan(half_fov * aspect)
+	var dist_v := (maxf(depth, 1.0) * 0.5) / half_fov
+	var dist_h := (maxf(width, 1.0) * 0.5) / maxf(0.05, tan(hfov * 0.5))
 	var dist := maxf(dist_v, dist_h) * 1.34
+	# Defend against NaN/INF from any platform-specific viewport anomaly.
+	if dist != dist or dist <= 0.0 or dist > 10000.0:
+		dist = maxf(maxf(width, depth), 10.0) * 1.5
 	_camera_base = center + Vector3(0.0, dist * 0.88, dist * 0.60)
-	_camera_target = center + Vector3(0, 0.15, 0)
+	_camera_target = center + Vector3(0.0, 0.15, 0.0)
 	camera.position = _camera_base
 	camera.look_at(_camera_target)
-	camera.far = dist * 4.0 + 80.0
-	# The fixed 70 m shadow range covered empty space around the board.
-	# Fit it to the actual framing distance instead.
+	camera.far = clampf(dist * 4.0 + 80.0, 100.0, 1000.0)
+	camera.current = true
+	# Fit the shadow range to the board instead of covering empty space.
 	var sun := get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
-		sun.directional_shadow_max_distance = dist * 1.35 + 6.0
+		sun.directional_shadow_max_distance = clampf(dist * 1.35 + 6.0, 10.0, 200.0)
+
+func _reframe_deferred() -> void:
+	if not _frame_valid or not is_instance_valid(camera):
+		return
+	_frame_camera(_frame_width, _frame_depth, _frame_center)
 
 func _setup_ui() -> void:
 	hud = HUD_SCENE.instantiate()

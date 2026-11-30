@@ -27,6 +27,9 @@ func _wait(frames: int) -> void:
 	for i in range(frames):
 		await get_tree().physics_frame
 
+func _finite(value: float) -> bool:
+	return not is_nan(value) and not is_inf(value)
+
 func _set_tilt(x: float, y: float) -> void:
 	var g := Vector3(x * 9.81, y * 9.81, -9.81)
 	Input.set_gravity(g)
@@ -68,6 +71,13 @@ func _run_tests() -> void:
 		"720p landscape UI stays at native scale")
 	_log(is_equal_approx(UITheme.responsive_scale(Vector2(800, 480)), 0.68),
 		"short landscape UI scales down to fit")
+	_log(bool(ProjectSettings.get_setting("input_devices/sensors/enable_accelerometer", false))
+		and bool(ProjectSettings.get_setting("input_devices/sensors/enable_gravity", false))
+		and bool(ProjectSettings.get_setting("input_devices/sensors/enable_gyroscope", false)),
+		"Android accelerometer, gravity and gyroscope sensors are enabled")
+	_log(is_equal_approx(BaseGame.safe_viewport_aspect(Vector2.ZERO), 1.0)
+		and is_equal_approx(BaseGame.safe_viewport_aspect(Vector2(1280, 720)), 1280.0 / 720.0),
+		"camera framing survives a zero-sized mobile viewport")
 
 	var export_cfg := ConfigFile.new()
 	var cfg_loaded := export_cfg.load("res://export_presets.cfg") == OK
@@ -75,6 +85,11 @@ func _run_tests() -> void:
 		and String(export_cfg.get_value("preset.1", "name", "")) == "Android Release"
 		and bool(export_cfg.get_value("preset.1.options", "package/signed", false)),
 		"signed Android release preset is configured")
+	_log(int(export_cfg.get_value("preset.0", "script_export_mode", 2)) == 0
+		and int(export_cfg.get_value("preset.1", "script_export_mode", 2)) == 0,
+		"Android presets export text GDScript for runtime compatibility")
+	_log(int(project_cfg.get_value("rendering", "anti_aliasing/quality/msaa_3d", 1)) == 0,
+		"project does not request MSAA during Android startup")
 
 	var roll_cfg := ConfigFile.new()
 	var music_cfg := ConfigFile.new()
@@ -85,9 +100,10 @@ func _run_tests() -> void:
 		"rolling and music samples loop without playback restarts")
 	var texture_cfg := ConfigFile.new()
 	_log(texture_cfg.load("res://assets/textures/wood_cherry.png.import") == OK
-		and int(texture_cfg.get_value("params", "compress/mode", 0)) == 1
+		and int(texture_cfg.get_value("params", "compress/mode", 1)) == 0
+		and int(texture_cfg.get_value("params", "detect_3d/compress_to", 1)) == 0
 		and bool(texture_cfg.get_value("params", "mipmaps/generate", false)),
-		"3D textures use compressed mipmaps")
+		"3D textures use lossless GPU-compatible mipmaps")
 
 	var saved_settings: Dictionary = (SaveManager.data.get("settings", {}) as Dictionary).duplicate()
 	var saved_calibration := SaveManager.get_calibration()
@@ -145,6 +161,16 @@ func _run_tests() -> void:
 	_log(GyroController.get_tilt().x < -0.1, "invert X flips the sensor axis")
 	SaveManager.set_setting("invert_x", false)
 
+	SaveManager.set_setting("control_mode", "touch")
+	GyroController.refresh_settings()
+	GyroController.set_touch_vector(Vector2(0.6, 0.0))
+	_log(GyroController.using_touch_fallback()
+		and GyroController.get_tilt().x > 0.5,
+		"touch D-pad fallback drives board tilt without a sensor")
+	GyroController.set_touch_vector(Vector2.ZERO)
+	SaveManager.set_setting("control_mode", "auto")
+	GyroController.refresh_settings()
+
 	Input.set_gravity(Vector3(0, 0, -GyroController.G))
 	Input.set_accelerometer(Vector3.ZERO)
 	Input.set_gyroscope(Vector3.ZERO)
@@ -179,11 +205,16 @@ func _run_tests() -> void:
 	await _wait(10)
 	var marble: RigidBody3D = _find(single, "Marble_0") as RigidBody3D
 	_log(marble != null, "single maze spawns one marble")
+	_log(marble != null and marble.contact_monitor and marble.max_contacts_reported >= 4,
+		"marble contact monitoring is enabled for impact audio")
 	var single_world := single.find_child("World", true, false)
 	_log(single_world != null and single_world.find_child("MazeBuilder", true, false) != null,
 		"single maze geometry is parented under World")
 	var single_camera := single.find_child("GameCamera", true, false) as Camera3D
-	_log(single_camera != null and single_camera.current, "single maze camera is active")
+	_log(single_camera != null and single_camera.current
+		and _finite(single_camera.position.x) and _finite(single_camera.position.y)
+		and _finite(single_camera.position.z) and _finite(single_camera.far),
+		"single maze camera is active with a finite transform")
 	if marble != null:
 		var start_x := marble.global_position.x
 		var marble_spawn := marble.global_position
