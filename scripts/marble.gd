@@ -3,10 +3,12 @@ extends RigidBody3D
 ## A real rigid steel sphere: gravity, friction, angular velocity and impacts
 ## are all handled by Godot Physics. Tilt is converted to a central force.
 
-const RADIUS := 0.32
-const BASE_ACCEL := 12.5
-const MAX_SPEED := 9.0
+const RADIUS := 0.40
+const BASE_ACCEL := 18.0
+const TERMINAL_SPEED := 11.0
 const LAYER_MARBLE := 4
+const ROLLING_FRICTION := 0.38
+const RESTITUTION := 0.12
 
 signal impact(speed: float)
 
@@ -22,8 +24,9 @@ static var _shared_steel_material: StandardMaterial3D
 func _ready() -> void:
 	mass = 1.15
 	gravity_scale = 1.0
-	linear_damp = 0.28
-	angular_damp = 0.22
+	# Terminal speed is produced by force/damping, not by rewriting velocity.
+	linear_damp = BASE_ACCEL / TERMINAL_SPEED
+	angular_damp = 1.25
 	can_sleep = false
 	# Required for body_entered/impact SFX on RigidBody3D.
 	contact_monitor = true
@@ -52,8 +55,8 @@ func _ready() -> void:
 		add_child(mesh)
 
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.45
-	pm.bounce = 0.18
+	pm.friction = ROLLING_FRICTION
+	pm.bounce = RESTITUTION
 	physics_material_override = pm
 
 	body_entered.connect(_on_body_entered)
@@ -83,16 +86,13 @@ func _physics_process(delta: float) -> void:
 	apply_central_force(force * mass)
 
 	var planar := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
-	if planar.length() > MAX_SPEED:
-		planar = planar.normalized() * MAX_SPEED
-		linear_velocity = Vector3(planar.x, linear_velocity.y, planar.z)
-
 	# Rolling constraint: a sphere on a floor has v = -omega x r with
 	# r = (0, -RADIUS, 0). Collisions still own linear/angular integration;
-	# this only steers the spin towards the physically correct roll.
+	# this only steers the spin towards the physically correct roll and never
+	# rewrites linear velocity.
 	if planar.length_squared() > 0.04:
 		var rolling := Vector3(planar.z / RADIUS, 0.0, -planar.x / RADIUS)
-		angular_velocity = angular_velocity.lerp(rolling, clampf(delta * 14.0, 0.0, 1.0))
+		angular_velocity = angular_velocity.lerp(rolling, clampf(delta * 18.0, 0.0, 1.0))
 
 func _on_body_entered(_body: Node) -> void:
 	if secured or _falling:

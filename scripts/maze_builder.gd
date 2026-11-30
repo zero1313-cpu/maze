@@ -181,7 +181,9 @@ func build(map: PackedStringArray, board_center: Vector3, board_id: int,
 					floor_xforms.append(_xform(Vector3(CELL, FLOOR_T, CELL), pos + Vector3(0, -FLOOR_T / 2.0, 0)))
 					_add_box(body, Vector3(CELL, FLOOR_T, CELL), pos + Vector3(0, -FLOOR_T / 2.0, 0))
 					if ch == "S":
-						spawn = pos + Vector3(0, 0.38, 0)
+						# Bottom of the sphere starts just above the floor so the
+						# first physics tick settles it without a visible drop.
+						spawn = pos + Vector3(0, Marble.RADIUS + 0.06, 0)
 					elif ch == "M":
 						_add_moving_obstacle(pos, r + c)
 				"T", "O":

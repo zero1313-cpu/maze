@@ -2,7 +2,11 @@ extends Node
 ## Local JSON save: settings, unlocked levels, best times, star ratings.
 
 const SAVE_PATH := "user://marble_maze_save.json"
-const VERSION := 1
+const VERSION := 2
+# v1 used a slower sensor time constant. Preserve the user's relative choice
+# while making the shipped default responsive.
+const LEGACY_SMOOTHING := 0.18
+const SMOOTHING := 0.08
 
 signal data_changed
 
@@ -18,7 +22,7 @@ func default_data() -> Dictionary:
 			"sensitivity_preset": "medium",
 			"sensitivity_custom": 1.0,
 			"dead_zone": 0.08,
-			"smoothing": 0.18,
+			"smoothing": SMOOTHING,
 			"control_mode": "auto",          # auto | gyro | touch
 			"invert_x": false,
 			"invert_z": false,
@@ -32,6 +36,7 @@ func default_data() -> Dictionary:
 		"progress": {},
 		"calibration": {
 			"x": 0.0, "y": 0.0, "z": -9.81,
+			"gyro_x": 0.0, "gyro_y": 0.0,
 		},
 		"last_mode": "single",
 		"last_level": 0,
@@ -52,6 +57,7 @@ func load_game() -> void:
 		push_warning("Save file was not valid JSON; using defaults.")
 		return
 	var loaded: Dictionary = parsed
+	var loaded_version := int(loaded.get("version", 1))
 	# Shallow merge keeps forward compatibility with older saves.
 	for key in data.keys():
 		if not loaded.has(key):
@@ -63,6 +69,25 @@ func load_game() -> void:
 			data[key] = merged
 		else:
 			data[key] = loaded[key]
+	_migrate(loaded_version)
+
+func _migrate(from_version: int) -> void:
+	if from_version < 2:
+		var settings: Dictionary = data.get("settings", {})
+		var old_smoothing := float(settings.get("smoothing", LEGACY_SMOOTHING))
+		if old_smoothing > 0.0 and is_finite(old_smoothing):
+			settings["smoothing"] = clampf(old_smoothing * (SMOOTHING / LEGACY_SMOOTHING), 0.01, 1.0)
+		else:
+			settings["smoothing"] = SMOOTHING
+		# Preset names are unchanged; custom sensitivity is kept verbatim.
+		data["settings"] = settings
+	var calibration: Dictionary = data.get("calibration", {})
+	if not calibration.has("gyro_x"):
+		calibration["gyro_x"] = 0.0
+	if not calibration.has("gyro_y"):
+		calibration["gyro_y"] = 0.0
+	data["calibration"] = calibration
+	data["version"] = VERSION
 
 func save_game() -> void:
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -96,8 +121,23 @@ func get_calibration() -> Vector3:
 	var c: Dictionary = data.get("calibration", {})
 	return Vector3(float(c.get("x", 0.0)), float(c.get("y", 0.0)), float(c.get("z", -9.81)))
 
-func set_calibration(v: Vector3) -> void:
-	data["calibration"] = {"x": v.x, "y": v.y, "z": v.z}
+func get_gyro_bias() -> Vector2:
+	var c: Dictionary = data.get("calibration", {})
+	return Vector2(float(c.get("gyro_x", 0.0)), float(c.get("gyro_y", 0.0)))
+
+func set_calibration(v: Vector3, gyro_bias: Variant = null) -> void:
+	var c: Dictionary = data.get("calibration", {}).duplicate()
+	c["x"] = v.x
+	c["y"] = v.y
+	c["z"] = v.z
+	if gyro_bias is Vector2:
+		c["gyro_x"] = (gyro_bias as Vector2).x
+		c["gyro_y"] = (gyro_bias as Vector2).y
+	elif not c.has("gyro_x"):
+		c["gyro_x"] = 0.0
+	elif not c.has("gyro_y"):
+		c["gyro_y"] = 0.0
+	data["calibration"] = c
 	save_game()
 
 func _progress_key(mode: String, level: int) -> String:

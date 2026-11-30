@@ -5,3 +5,4 @@ build/
 *.jks
 *.keystore
 .DS_Store
+__pycache__/

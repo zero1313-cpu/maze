@@ -46,7 +46,7 @@ func _ready() -> void:
 		float(SaveManager.get_setting("dead_zone", 0.08)),
 		func(value: float) -> void: SaveManager.set_setting("dead_zone", value))
 	_slider_row(controls, "Sensor smoothing", 0.02, 0.6, 0.01,
-		float(SaveManager.get_setting("smoothing", 0.18)),
+		float(SaveManager.get_setting("smoothing", SaveManager.SMOOTHING)),
 		func(value: float) -> void: SaveManager.set_setting("smoothing", value))
 	_check_row(controls, "Invert tilt left/right", bool(SaveManager.get_setting("invert_x", false)),
 		func(value: bool) -> void: SaveManager.set_setting("invert_x", value))
